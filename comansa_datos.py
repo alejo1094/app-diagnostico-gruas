@@ -5,8 +5,6 @@ INFO_MAQUINA = {
     "modelo": "5LC5010 (Familia 5LC35/40/45/5010)",
     "potencia": "18 kW – 3 velocidades",
     "alimentacion": "460–480 V, 60 Hz, trifásica (Mando: 48 V)",
-    "esquema": "1407P00756 (23 hojas)",
-    "serie": "13776 (10/2005)",
 }
 
 PROTOCOLO_SEGURIDAD = [
