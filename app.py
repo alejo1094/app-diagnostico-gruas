@@ -1,7 +1,14 @@
 # app.py
-import streamlit as st
+import csv
+import io
+import uuid
+from collections import Counter
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+import streamlit as st
+from supabase import Client, create_client
+
 import comansa_datos as db
 
 st.set_page_config(
@@ -10,28 +17,75 @@ st.set_page_config(
     layout="centered",
 )
 
-# Encabezado principal
+# ==========================================
+# CONEXIÓN A SUPABASE
+# ==========================================
+@st.cache_resource
+def obtener_cliente_supabase() -> Client | None:
+    try:
+        url = st.secrets["SUPABASE_URL"]
+        key = st.secrets["SUPABASE_KEY"]
+        return create_client(url, key)
+    except Exception:
+        return None
+
+
+supabase = obtener_cliente_supabase()
+
+
+def cargar_reportes():
+    if not supabase:
+        return []
+    try:
+        res = supabase.table("reportes_fallas").select("*").order("id", desc=True).execute()
+        return res.data or []
+    except Exception as e:
+        st.warning(f"No se pudo leer el historial de Supabase: {e}")
+        return []
+
+
+def subir_foto_supabase(archivo_foto):
+    if not supabase or archivo_foto is None:
+        return None
+    extension = "jpg" if "jpeg" in archivo_foto.type else "png"
+    nombre_archivo = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.{extension}"
+    supabase.storage.from_("evidencias").upload(
+        path=nombre_archivo,
+        file=archivo_foto.getvalue(),
+        file_options={"content-type": archivo_foto.type},
+    )
+    return supabase.storage.from_("evidencias").get_public_url(nombre_archivo)
+
+
+# ==========================================
+# ENCABEZADO PRINCIPAL
+# ==========================================
 st.title("🏗️ Diagnóstico Eléctrico de Grúas")
 st.caption(
     f"**{db.INFO_MAQUINA['marca']} {db.INFO_MAQUINA['modelo']}** | "
     f"Potencia: {db.INFO_MAQUINA['potencia']} | Esquema: `{db.INFO_MAQUINA['esquema']}`"
 )
 
-# Bloque desplegable de seguridad
+if not supabase:
+    st.info("ℹ️ Modo sin base de datos: configura `SUPABASE_URL` y `SUPABASE_KEY` en Secrets para activar el historial y fotos.")
+
 with st.expander("⚠️ PROTOCOLO DE SEGURIDAD OBLIGATORIO (Leer antes de intervenir)", expanded=False):
     for regla in db.PROTOCOLO_SEGURIDAD:
         st.warning(regla)
 
-# Pestañas principales de la app
-tab1, tab2, tab3, tab4 = st.tabs([
+# Cargamos los reportes guardados para alimentar el aprendizaje
+reportes_historicos = cargar_reportes()
+
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🔍 Caza-Fallas",
     "📖 Componentes",
-    "📏 Verificador Medidas",
+    "📏 Medidas",
     "📋 Reporte",
+    "🗂️ Historial",
 ])
 
 # ==========================================
-# PESTAÑA 1: ASISTENTE CAZA-FALLAS
+# PESTAÑA 1: ASISTENTE CAZA-FALLAS + APRENDIZAJE
 # ==========================================
 with tab1:
     st.subheader("Asistente de Diagnóstico Guiado")
@@ -64,6 +118,26 @@ with tab1:
         else:
             break
 
+    # Bloque de aprendizaje basado en casos reales de obra
+    st.divider()
+    st.markdown("### 🧠 Experiencia real en obra para este síntoma")
+    casos_similares = [r for r in reportes_historicos if r.get("sintoma") == sintoma]
+
+    if not casos_similares:
+        st.caption("Aún no hay reportes registrados en campo para este síntoma. Cuando guardes uno en 'Reporte', aparecerá aquí automáticamente.")
+    else:
+        conteo_comp = Counter(r.get("componente", "Sin especificar") for r in casos_similares)
+        resumen = " | ".join([f"**{comp}** ({cant}x)" for comp, cant in conteo_comp.most_common(3)])
+        st.success(f"📊 **Causas más frecuentes reportadas ({len(casos_similares)} casos):** {resumen}")
+
+        for caso in casos_similares[:5]:
+            titulo = f"📅 {caso.get('fecha_local', '')} — Componente: {caso.get('componente', 'N/A')} ({caso.get('obra', 'Obra N/A')})"
+            with st.expander(titulo):
+                st.write(f"**Técnico:** {caso.get('tecnico', 'N/A')}")
+                st.write(f"**Solución aplicada:** {caso.get('accion', 'Sin detalle')}")
+                if caso.get("foto_url"):
+                    st.image(caso["foto_url"], caption="Evidencia fotográfica", use_container_width=True)
+
 # ==========================================
 # PESTAÑA 2: BUSCADOR DE COMPONENTES
 # ==========================================
@@ -89,10 +163,14 @@ with tab2:
 
         if coincide_sistema and coincide_texto:
             encontrados += 1
+            fallas_comp = [r for r in reportes_historicos if r.get("componente") == sigla]
             with st.container(border=True):
                 st.markdown(f"### `{sigla}` — {datos['nombre']}")
-                st.caption(f"Sistema: **{datos['sistema']}**")
+                st.caption(f"Sistema: **{datos['sistema']}** | Reportes en campo: **{len(fallas_comp)}**")
                 st.write(datos["funcion"])
+                if fallas_comp:
+                    ultimo = fallas_comp[0]
+                    st.info(f"Último correctivo ({ultimo.get('fecha_local', '')}): {ultimo.get('accion', '')}")
 
     if encontrados == 0:
         st.warning("No se encontraron componentes con ese filtro.")
@@ -148,24 +226,97 @@ with tab3:
         st.write("- **BPR10** (1ª Vel.): `360 Vac` *(375 Vac ajuste en caliente)*")
 
 # ==========================================
-# PESTAÑA 4: GENERADOR DE REPORTE PARA WHATSAPP
+# PESTAÑA 4: REPORTE + GUARDADO EN SUPABASE + FOTOS
 # ==========================================
 with tab4:
-    st.subheader("Generar Reporte Técnico de Intervención")
+    st.subheader("Registrar Intervención y Generar Reporte")
     tecnico = st.text_input("Nombre del técnico:")
     obra = st.text_input("Obra / Ubicación:")
-    falla_rep = st.selectbox("Falla atendida:", list(db.FALLAS.keys()), key="rep_falla")
-    accion_rep = st.text_area("Acción correctiva realizada y mediciones tomadas:")
+    falla_rep = st.selectbox("Síntoma / Falla atendida:", list(db.FALLAS.keys()), key="rep_falla")
 
-    if st.button("Generar texto de reporte"):
+    opciones_comp = list(db.COMPONENTES.keys()) + ["Otro / Cableado / Mecánico"]
+    componente_rep = st.selectbox("Componente principal causante:", opciones_comp)
+
+    accion_rep = st.text_area("Causa encontrada, mediciones y acción correctiva realizada:")
+
+    st.markdown("**Evidencia fotográfica (opcional):**")
+    modo_foto = st.radio("¿Cómo deseas adjuntar la foto?", ["Sin foto", "Subir de galería", "Tomar con cámara"], horizontal=True)
+    archivo_foto = None
+    if modo_foto == "Subir de galería":
+        archivo_foto = st.file_uploader("Selecciona una imagen", type=["jpg", "jpeg", "png"])
+    elif modo_foto == "Tomar con cámara":
+        archivo_foto = st.camera_input("Toma la foto de la falla o medición")
+
+    if st.button("💾 Guardar en base de datos y generar reporte", type="primary"):
         fecha = datetime.now(ZoneInfo("America/Bogota")).strftime("%d/%m/%Y %H:%M")
+        foto_url = None
+
+        if supabase:
+            with st.spinner("Guardando reporte y subiendo evidencia..."):
+                try:
+                    if archivo_foto is not None:
+                        foto_url = subir_foto_supabase(archivo_foto)
+
+                    nuevo_registro = {
+                        "fecha_local": fecha,
+                        "marca_modelo": f"{db.INFO_MAQUINA['marca']} {db.INFO_MAQUINA['modelo']}",
+                        "obra": obra or "No especificada",
+                        "tecnico": tecnico or "No especificado",
+                        "sintoma": falla_rep,
+                        "componente": componente_rep,
+                        "accion": accion_rep or "Sin detallar",
+                        "foto_url": foto_url,
+                    }
+                    supabase.table("reportes_fallas").insert(nuevo_registro).execute()
+                    st.success("✅ Reporte guardado en Supabase. Ya alimenta la memoria de la app.")
+                except Exception as e:
+                    st.error(f"Error al guardar en Supabase: {e}")
+
         texto_reporte = (
             f"*REPORTE TÉCNICO - GRÚA TORRE*\n"
             f"📅 Fecha: {fecha}\n"
             f"🏗️ Equipo: {db.INFO_MAQUINA['marca']} {db.INFO_MAQUINA['modelo']} (Serie {db.INFO_MAQUINA['serie']})\n"
             f"📍 Obra: {obra or 'No especificada'}\n"
             f"👷 Técnico: {tecnico or 'No especificado'}\n"
-            f"⚠️ Falla reportada: {falla_rep}\n"
+            f"⚠️ Falla: {falla_rep}\n"
+            f"🔩 Componente: {componente_rep}\n"
             f"🛠️ Acción / Diagnóstico: {accion_rep or 'Pendiente de detallar'}"
         )
-        st.text_area("Copia este texto y pégalo en WhatsApp:", value=texto_reporte, height=200)
+        if foto_url:
+            texto_reporte += f"\n📷 Evidencia: {foto_url}"
+
+        st.text_area("Copia este texto y pégalo en WhatsApp:", value=texto_reporte, height=230)
+
+# ==========================================
+# PESTAÑA 5: HISTORIAL Y EXPORTACIÓN EXCEL
+# ==========================================
+with tab5:
+    st.subheader("Historial de Fallas en Campo")
+    if not reportes_historicos:
+        st.info("Todavía no hay reportes guardados en la base de datos.")
+    else:
+        # Botón para descargar en CSV (abre directo en Excel)
+        buffer = io.StringIO()
+        campos = ["fecha_local", "obra", "tecnico", "sintoma", "componente", "accion", "foto_url"]
+        writer = csv.DictWriter(buffer, fieldnames=campos, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(reportes_historicos)
+
+        st.download_button(
+            label="📥 Descargar historial para Excel (.csv)",
+            data=buffer.getvalue().encode("utf-8-sig"),
+            file_name="historial_fallas_comansa.csv",
+            mime="text/csv",
+        )
+
+        filtro_hist = st.text_input("Buscar en el historial (obra, técnico, sigla o palabra):").strip().lower()
+
+        for r in reportes_historicos:
+            texto_fila = f"{r.get('obra','')} {r.get('tecnico','')} {r.get('sintoma','')} {r.get('componente','')} {r.get('accion','')}".lower()
+            if filtro_hist == "" or filtro_hist in texto_fila:
+                with st.container(border=True):
+                    st.markdown(f"**{r.get('fecha_local', '')}** | 📍 {r.get('obra', '')} | 🔩 `{r.get('componente', '')}`")
+                    st.caption(f"Síntoma: {r.get('sintoma', '')} | Técnico: {r.get('tecnico', '')}")
+                    st.write(r.get("accion", ""))
+                    if r.get("foto_url"):
+                        st.image(r["foto_url"], width=300)
