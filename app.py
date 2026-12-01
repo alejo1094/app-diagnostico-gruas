@@ -12,7 +12,7 @@ from supabase import Client, create_client
 import comansa_datos as db
 
 st.set_page_config(
-    page_title="Diagnóstico Grúas - Comansa",
+    page_title="Diagnóstico Grúas",
     page_icon="🏗️",
     layout="centered",
 )
@@ -60,7 +60,7 @@ def subir_foto_supabase(archivo_foto):
 # ==========================================
 # ENCABEZADO PRINCIPAL
 # ==========================================
-st.title("🏗️ Diagnóstico Eléctrico de Grúas")
+st.title("🏗️ Diagnóstico de Grúas")
 st.caption(
     f"**{db.INFO_MAQUINA['marca']} {db.INFO_MAQUINA['modelo']}** | "
     f"Potencia: {db.INFO_MAQUINA['potencia']} | Esquema: `{db.INFO_MAQUINA['esquema']}`"
