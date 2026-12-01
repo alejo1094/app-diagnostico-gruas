@@ -1,6 +1,7 @@
 # app.py
 import streamlit as st
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import comansa_datos as db
 
 st.set_page_config(
@@ -157,7 +158,7 @@ with tab4:
     accion_rep = st.text_area("Acción correctiva realizada y mediciones tomadas:")
 
     if st.button("Generar texto de reporte"):
-        fecha = datetime.now().strftime("%d/%m/%Y %H:%M")
+        fecha = datetime.now(ZoneInfo("America/Bogota")).strftime("%d/%m/%Y %H:%M")
         texto_reporte = (
             f"*REPORTE TÉCNICO - GRÚA TORRE*\n"
             f"📅 Fecha: {fecha}\n"
