@@ -150,7 +150,10 @@ FALLAS = {
                 "pregunta": "¿El problema es un zumbido o vibración en la bobina de un contactor?",
                 "si": "Tensión de mando baja (< 48 V) o núcleo/bobina del contactor sucio o deteriorado. Mide voltaje en A1-A2.",
                 "no": "Si salta un térmico repetidamente: revisa borna floja (recalentamiento), sobrecarga real o aislamiento del motor.",
-                "Gira y suena feo el motor de giro": {
+            },
+        ],
+    },
+    "Gira y suena feo el motor de giro": {
         "tiempo": "20 - 45 min",
         "pasos": [
             {
@@ -175,7 +178,6 @@ FALLAS = {
             },
         ],
     },
-
     "Gira y se frena al instante": {
         "tiempo": "20 - 40 min",
         "pasos": [
@@ -201,7 +203,6 @@ FALLAS = {
             },
         ],
     },
-
     "La grúa no le entra 2ª velocidad en giro (todo lo demás funciona)": {
         "tiempo": "15 - 30 min",
         "pasos": [
@@ -227,7 +228,6 @@ FALLAS = {
             },
         ],
     },
-
     "La grúa no tiene 2ª y 3ª velocidad en elevación": {
         "tiempo": "20 - 40 min",
         "pasos": [
@@ -253,7 +253,6 @@ FALLAS = {
             },
         ],
     },
-
     "Disparo de guardamotor de giro (MTG)": {
         "tiempo": "20 - 40 min",
         "pasos": [
@@ -279,7 +278,6 @@ FALLAS = {
             },
         ],
     },
-
     "Disparo de guardamotor de elevación (MTE)": {
         "tiempo": "20 - 45 min",
         "pasos": [
@@ -305,7 +303,6 @@ FALLAS = {
             },
         ],
     },
-
     "Disparo de guardamotor de carro (MTC)": {
         "tiempo": "15 - 35 min",
         "pasos": [
@@ -331,7 +328,6 @@ FALLAS = {
             },
         ],
     },
-
     "Disparo de guardamotor de frenos (MTFE / MTFG)": {
         "tiempo": "15 - 30 min",
         "pasos": [
@@ -354,7 +350,10 @@ FALLAS = {
                 "pregunta": "¿La tensión de salida DC del rectificador y el entrehierro del freno están dentro de tolerancia (Elevación 0.3-1.0 mm / Giro 0.7-1.2 mm)?",
                 "si": "Verificar si el guardamotor dispara por picos repetitivos de maniobra o contactos flojos en bornera; si persiste en corriente normal, sustituir el guardamotor.",
                 "no": "Un rectificador dañado o un entrehierro abierto hace que la bobina sobreconsuma corriente y se caliente. Cambiar rectificador y recalibrar entrehierro.",
-                "Carro lento / no entra 2ª velocidad": {
+            },
+        ],
+    },
+    "Carro lento / no entra 2ª velocidad": {
         "tiempo": "15 - 35 min",
         "pasos": [
             {
@@ -384,7 +383,6 @@ FALLAS = {
             },
         ],
     },
-
     "Falla general de mando 48 V (no arma contactor general)": {
         "tiempo": "15 - 35 min",
         "pasos": [
@@ -412,12 +410,6 @@ FALLAS = {
                 "pregunta": "¿Al pulsar Marcha/Rearme llegan 48 V a la bobina del contactor general y este queda enclavado al soltar el pulsador?",
                 "si": "El circuito de mando 48 V está operativo. Si aun así no responde ningún movimiento, revisar alimentación de mando hacia el manipulador/receptor de telemando y el contacto de hombre muerto/habilitación.",
                 "no": "Si llegan 48 V y no cierra: bobina del contactor general abierta o mecanismo trabado. Si cierra solo mientras se mantiene pulsado y cae al soltar: falla en el contacto auxiliar de autoenclavamiento (retención) del contactor general.",
-            },
-        ],
-    },
-            },
-        ],
-    },
             },
         ],
     },
